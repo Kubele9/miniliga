@@ -1,0 +1,1160 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Miniliga U7 a U5</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            brand: {
+              dark: '#1a1a1a',
+              DEFAULT: '#222222',
+              light: '#2d2d2d',
+            },
+            accent: {
+              DEFAULT: '#22c55e',
+              light: '#4ade80',
+              dark: '#16a34a',
+              50: '#f0fdf4',
+            },
+          },
+        }
+      }
+    }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    [v-cloak] { display: none; }
+    @media print {
+      .no-print { display: none !important; }
+      .print-block { display: block !important; }
+      body { background: white; }
+    }
+  </style>
+</head>
+<body class="bg-gray-100 min-h-screen font-sans">
+
+<div id="app" v-cloak>
+  <!-- Header -->
+  <header class="bg-brand text-white shadow-xl no-print">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-4">
+        <img src="logo.png" alt="FbC Aligators" class="h-12 w-12 rounded-lg object-contain bg-white/10 p-1">
+        <div>
+          <h1 class="text-xl font-extrabold tracking-tight">{{ config.tournamentName }}</h1>
+          <p class="text-accent-light text-xs mt-0.5 font-medium uppercase tracking-wider">FbC Aligators Brumovice</p>
+        </div>
+      </div>
+      <div class="flex gap-2 items-center">
+        <button @click="loadFromSheet"
+          :disabled="sheetLoading"
+          class="px-3 py-2 bg-accent hover:bg-accent-dark text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 shadow-sm"
+          title="Načíst aktuální data z Google Sheetu">
+          <svg v-if="sheetLoading" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>
+          <span v-else>↻</span>
+          Načíst ze Sheetu
+        </button>
+        <span v-if="sheetStatus" class="text-xs text-accent-light">{{ sheetStatus }}</span>
+        <button @click="exportJSON"
+          class="px-3 py-2 bg-white/10 hover:bg-white/20 rounded-lg text-sm font-medium transition-colors">
+          Export
+        </button>
+        <label class="px-3 py-2 bg-white/10 hover:bg-white/20 rounded-lg text-sm font-medium transition-colors cursor-pointer">
+          Import
+          <input type="file" accept=".json" @change="importJSON" class="hidden">
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-6 no-print">
+
+    <!-- Main nav tabs -->
+    <div class="flex gap-1 bg-white rounded-xl shadow-sm p-1 mb-6">
+      <button v-for="tab in mainTabs" :key="tab.id"
+        @click="activeMainTab = tab.id"
+        :class="[
+          'flex-1 py-3 px-4 rounded-lg text-sm font-semibold transition-all',
+          activeMainTab === tab.id
+            ? 'bg-brand text-accent-light shadow-md'
+            : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+        ]">
+        {{ tab.label }}
+      </button>
+    </div>
+
+    <!-- ===================== NASTAVENÍ ===================== -->
+    <section v-show="activeMainTab === 'settings'">
+      <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+        <div class="px-6 py-5 border-b border-gray-100">
+          <h2 class="text-xl font-bold text-gray-800">Globální nastavení turnaje</h2>
+        </div>
+        <div class="px-6 py-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-2">Název turnaje</label>
+            <input v-model="config.tournamentName" type="text"
+              class="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-accent focus:border-accent outline-none">
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-2">Datum</label>
+            <input v-model="config.date" type="date"
+              class="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-accent focus:border-accent outline-none">
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-2">Místo konání</label>
+            <input v-model="config.venue" type="text"
+              class="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-accent focus:border-accent outline-none">
+          </div>
+        </div>
+      </div>
+
+      <!-- Kategorie -->
+      <div class="mt-6 bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+        <div class="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
+          <div>
+            <h2 class="text-xl font-bold text-gray-800">Kategorie</h2>
+            <p class="text-sm text-gray-500 mt-1">Přidej nebo uprav věkové kategorie turnaje</p>
+          </div>
+          <button @click="addCategory"
+            class="px-4 py-2 bg-accent text-white rounded-lg text-sm font-semibold hover:bg-accent-dark transition-colors shadow-sm">
+            + Přidat kategorii
+          </button>
+        </div>
+
+        <div class="divide-y divide-gray-100">
+          <div v-for="cat in categories" :key="cat.id" class="px-6 py-4">
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium text-gray-600 mb-1">Název</label>
+                <input v-model="cat.name" type="text" placeholder="U6"
+                  class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-accent focus:border-accent outline-none">
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium text-gray-600 mb-1">Délka zápasu (min)</label>
+                <input v-model.number="cat.matchDuration" type="number" min="1" max="90"
+                  class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-accent focus:border-accent outline-none">
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium text-gray-600 mb-1">Přestávka (min)</label>
+                <input v-model.number="cat.breakDuration" type="number" min="0" max="30"
+                  class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-accent focus:border-accent outline-none">
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium text-gray-600 mb-1">Počet hřišť</label>
+                <input v-model.number="cat.fieldCount" type="number" min="1" max="10"
+                  class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-accent focus:border-accent outline-none">
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium text-gray-600 mb-1">Start</label>
+                <input v-model="cat.startTime" type="time"
+                  class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-accent focus:border-accent outline-none">
+              </div>
+              <div class="sm:col-span-2 flex gap-2 items-end">
+                <select v-model="cat.format"
+                  class="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-accent focus:border-accent outline-none bg-white">
+                  <option value="round-robin">Každý s každým</option>
+                  <option value="round-robin-2x">Každý s každým 2×</option>
+                  <option value="min-matches">Min. počet zápasů</option>
+                </select>
+                <button @click="removeCategory(cat.id)"
+                  class="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors" title="Smazat kategorii">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                </button>
+              </div>
+            </div>
+            <div v-if="cat.format === 'min-matches'" class="mt-3 flex items-center gap-3">
+              <label class="text-xs font-medium text-gray-600">Minimální počet zápasů na tým:</label>
+              <input v-model.number="cat.minMatches" type="number" min="1" max="20"
+                class="w-20 px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-accent focus:border-accent outline-none">
+              <span class="text-xs text-gray-400">Každý tým odehraje alespoň tolik zápasů, soupeři se přiřadí co nejrovnoměrněji</span>
+            </div>
+            <!-- Excluded pairs -->
+            <div class="mt-3">
+              <div class="flex items-center gap-2 mb-2">
+                <span class="text-xs font-medium text-gray-600">Vyloučené dvojice (nesmí spolu hrát):</span>
+              </div>
+              <div v-if="getExcludedPairs(cat.id).length > 0" class="flex flex-wrap gap-2 mb-2">
+                <span v-for="(pair, pi) in getExcludedPairs(cat.id)" :key="pi"
+                  class="inline-flex items-center gap-1 bg-red-50 border border-red-200 text-red-700 text-xs px-2.5 py-1 rounded-full">
+                  {{ pair.team1Name }} × {{ pair.team2Name }}
+                  <button @click="removeExcludedPair(cat.id, pi)" class="ml-0.5 hover:text-red-900">✕</button>
+                </span>
+              </div>
+              <div class="flex items-center gap-2">
+                <select v-model="newExclude.team1" class="px-2 py-1 border border-gray-300 rounded text-xs bg-white outline-none focus:ring-1 focus:ring-emerald-500">
+                  <option value="">-- Tým 1 --</option>
+                  <option v-for="t in getTeamsForCategory(cat.id)" :key="t.id" :value="t.id">{{ t.name }}</option>
+                </select>
+                <span class="text-xs text-gray-400">nesmí hrát s</span>
+                <select v-model="newExclude.team2" class="px-2 py-1 border border-gray-300 rounded text-xs bg-white outline-none focus:ring-1 focus:ring-emerald-500">
+                  <option value="">-- Tým 2 --</option>
+                  <option v-for="t in getTeamsForCategory(cat.id).filter(t => t.id !== newExclude.team1)" :key="t.id" :value="t.id">{{ t.name }}</option>
+                </select>
+                <button @click="addExcludedPair(cat.id)"
+                  :disabled="!newExclude.team1 || !newExclude.team2"
+                  :class="[
+                    'px-2.5 py-1 rounded text-xs font-medium transition-colors',
+                    !newExclude.team1 || !newExclude.team2
+                      ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                      : 'bg-red-100 text-red-700 hover:bg-red-200'
+                  ]">
+                  + Vyloučit
+                </button>
+              </div>
+            </div>
+            <!-- Stats -->
+            <div class="mt-3 flex gap-6 text-xs text-gray-500">
+              <span>Týmů: <strong class="text-accent-dark">{{ getTeamsForCategory(cat.id).length }}</strong></span>
+              <span>Zápasů: <strong class="text-accent-dark">{{ getTotalMatches(cat) }}</strong></span>
+              <span>Odhadovaný konec: <strong class="text-accent-dark">{{ getEstimatedEnd(cat) }}</strong></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== TÝMY ===================== -->
+    <section v-show="activeMainTab === 'teams'">
+      <!-- Category selector -->
+      <div class="flex gap-2 mb-4 flex-wrap">
+        <button v-for="cat in categories" :key="cat.id"
+          @click="activeCategory = cat.id"
+          :class="[
+            'px-4 py-2 rounded-full text-sm font-semibold transition-all border-2',
+            activeCategory === cat.id
+              ? 'bg-accent text-white border-accent shadow-md'
+              : 'bg-white text-gray-600 border-gray-200 hover:border-accent/50'
+          ]">
+          {{ cat.name }}
+          <span class="ml-1 opacity-70">({{ getTeamsForCategory(cat.id).length }})</span>
+        </button>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+        <div class="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
+          <h2 class="text-xl font-bold text-gray-800">Týmy – {{ activeCategoryObj?.name }}</h2>
+        </div>
+
+        <!-- Add team form -->
+        <div class="px-6 py-4 bg-gray-50 border-b border-gray-100">
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+            <div class="sm:col-span-3">
+              <label class="block text-xs font-medium text-gray-600 mb-1">Název týmu</label>
+              <input v-model="newTeam.name" type="text" placeholder="např. Brumovice U6"
+                class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-accent focus:border-accent outline-none"
+                @keyup.enter="addTeam">
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-medium text-gray-600 mb-1">Trenér</label>
+              <input v-model="newTeam.coach" type="text" placeholder="např. Kuba"
+                class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-accent focus:border-accent outline-none"
+                @keyup.enter="addTeam">
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-medium text-gray-600 mb-1">Barva dresu</label>
+              <div class="flex items-center gap-2">
+                <input v-model="newTeam.color" type="color"
+                  class="w-10 h-10 rounded-lg border border-gray-300 cursor-pointer p-0.5">
+                <input v-model="newTeam.colorName" type="text" placeholder="zelená"
+                  class="flex-1 px-2 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-accent focus:border-accent outline-none">
+              </div>
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-medium text-gray-600 mb-1">Počet hráčů</label>
+              <input v-model.number="newTeam.playerCount" type="number" min="1" max="30" placeholder="5"
+                class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-accent focus:border-accent outline-none"
+                @keyup.enter="addTeam">
+            </div>
+            <div class="sm:col-span-3 flex gap-2">
+              <button @click="addTeam"
+                class="flex-1 px-4 py-2 bg-accent text-white rounded-lg text-sm font-semibold hover:bg-accent-dark transition-colors shadow-sm">
+                + Přidat
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Teams list -->
+        <div v-if="currentTeams.length === 0" class="px-6 py-12 text-center text-gray-400">
+          <svg class="w-12 h-12 mx-auto mb-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
+          </svg>
+          <p class="font-medium">Zatím žádné týmy v {{ activeCategoryObj?.name }}</p>
+        </div>
+
+        <ul v-else class="divide-y divide-gray-100">
+          <li v-for="(team, index) in currentTeams" :key="team.id"
+            draggable="true"
+            @dragstart="onDragStart(index, $event)"
+            @dragover.prevent="onDragOver(index)"
+            @dragend="onDragEnd"
+            :class="[
+              'px-6 py-3 flex items-center gap-3 transition-all group',
+              dragOverIndex === index ? 'border-t-2 border-accent bg-accent-50' : 'hover:bg-gray-50',
+              dragIndex === index ? 'opacity-40' : '',
+            ]">
+
+            <template v-if="editingTeamId === team.id">
+              <div class="flex-1 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                <input v-model="editForm.name" type="text"
+                  class="sm:col-span-3 px-2 py-1.5 border border-accent/50 rounded text-sm focus:ring-2 focus:ring-accent outline-none">
+                <input v-model="editForm.coach" type="text"
+                  class="sm:col-span-2 px-2 py-1.5 border border-accent/50 rounded text-sm focus:ring-2 focus:ring-accent outline-none">
+                <div class="sm:col-span-2 flex items-center gap-1">
+                  <input v-model="editForm.color" type="color" class="w-8 h-8 rounded border cursor-pointer p-0.5">
+                  <input v-model="editForm.colorName" type="text"
+                    class="flex-1 px-2 py-1.5 border border-accent/50 rounded text-xs focus:ring-2 focus:ring-accent outline-none">
+                </div>
+                <input v-model.number="editForm.playerCount" type="number" min="1"
+                  class="sm:col-span-2 px-2 py-1.5 border border-accent/50 rounded text-sm focus:ring-2 focus:ring-accent outline-none">
+                <div class="sm:col-span-3 flex gap-1">
+                  <button @click="saveEdit(team)" class="px-3 py-1.5 bg-accent text-white rounded text-xs font-medium hover:bg-accent-dark">Uložit</button>
+                  <button @click="editingTeamId = null" class="px-3 py-1.5 bg-gray-200 text-gray-700 rounded text-xs font-medium hover:bg-gray-300">Zrušit</button>
+                </div>
+              </div>
+            </template>
+
+            <template v-else>
+              <!-- Drag handle -->
+              <span class="cursor-grab active:cursor-grabbing text-gray-300 hover:text-gray-500 flex-shrink-0" title="Přetáhni pro změnu pořadí">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><circle cx="7" cy="4" r="1.5"/><circle cx="13" cy="4" r="1.5"/><circle cx="7" cy="10" r="1.5"/><circle cx="13" cy="10" r="1.5"/><circle cx="7" cy="16" r="1.5"/><circle cx="13" cy="16" r="1.5"/></svg>
+              </span>
+              <span class="text-gray-400 text-sm font-mono w-6 text-right">{{ index + 1 }}.</span>
+              <!-- Move buttons -->
+              <div class="flex flex-col gap-0.5">
+                <button @click.stop="moveTeam(index, -1)" :disabled="index === 0"
+                  :class="['text-gray-300 hover:text-accent transition-colors', index === 0 ? 'opacity-30 cursor-not-allowed' : '']">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 15l7-7 7 7"/></svg>
+                </button>
+                <button @click.stop="moveTeam(index, 1)" :disabled="index === currentTeams.length - 1"
+                  :class="['text-gray-300 hover:text-accent transition-colors', index === currentTeams.length - 1 ? 'opacity-30 cursor-not-allowed' : '']">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>
+                </button>
+              </div>
+              <span class="w-6 h-6 rounded-full shadow-inner border border-gray-200 flex-shrink-0"
+                :style="{ backgroundColor: team.color }"></span>
+              <div class="flex-1 min-w-0">
+                <span class="font-semibold text-gray-800">{{ team.name }}</span>
+                <span v-if="team.coach" class="text-gray-400 mx-2">·</span>
+                <span v-if="team.coach" class="text-sm text-gray-500">{{ team.coach }}</span>
+              </div>
+              <span v-if="team.colorName" class="text-xs text-gray-400">{{ team.colorName }}</span>
+              <span class="text-sm text-gray-500 bg-gray-100 px-2.5 py-0.5 rounded-full whitespace-nowrap">
+                {{ team.playerCount }} hráčů
+              </span>
+              <div class="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <button @click="startEdit(team)" class="p-1.5 text-gray-400 hover:text-accent rounded hover:bg-accent-50">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                </button>
+                <button @click="removeTeam(team.id)" class="p-1.5 text-gray-400 hover:text-red-600 rounded hover:bg-red-50">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                </button>
+              </div>
+            </template>
+          </li>
+        </ul>
+
+        <!-- Color conflict warning -->
+        <div v-if="currentColorConflicts.length > 0" class="mx-6 my-4 bg-amber-50 border border-amber-200 rounded-xl px-5 py-4">
+          <p class="font-semibold text-amber-800 text-sm mb-1">Možný konflikt barev dresů</p>
+          <ul class="text-sm text-amber-700">
+            <li v-for="c in currentColorConflicts" :key="c">{{ c }}</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== ROZPIS ===================== -->
+    <section v-show="activeMainTab === 'schedule'">
+      <!-- Category selector -->
+      <div class="flex gap-2 mb-4 flex-wrap items-center">
+        <button v-for="cat in categories" :key="cat.id"
+          @click="activeCategory = cat.id"
+          :class="[
+            'px-4 py-2 rounded-full text-sm font-semibold transition-all border-2',
+            activeCategory === cat.id
+              ? 'bg-accent text-white border-accent shadow-md'
+              : 'bg-white text-gray-600 border-gray-200 hover:border-accent/50'
+          ]">
+          {{ cat.name }}
+        </button>
+        <div class="flex-1"></div>
+        <button @click="generateSchedule"
+          :disabled="currentTeams.length < 2"
+          :class="[
+            'px-5 py-2.5 rounded-lg text-sm font-semibold transition-colors shadow-sm',
+            currentTeams.length < 2
+              ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
+              : 'bg-accent text-white hover:bg-accent-dark'
+          ]">
+          Vygenerovat rozpis
+        </button>
+        <button v-if="currentSchedule.length > 0" @click="printSchedule"
+          class="px-4 py-2.5 bg-gray-100 text-gray-700 rounded-lg text-sm font-semibold hover:bg-gray-200 transition-colors">
+          Tisk
+        </button>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+        <div v-if="currentTeams.length < 2" class="px-6 py-12 text-center text-gray-400">
+          <p class="font-medium">Přidej alespoň 2 týmy do {{ activeCategoryObj?.name }}</p>
+        </div>
+
+        <div v-else-if="currentSchedule.length === 0" class="px-6 py-12 text-center text-gray-400">
+          <svg class="w-12 h-12 mx-auto mb-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+          </svg>
+          <p class="font-medium">Klikni na "Vygenerovat rozpis"</p>
+        </div>
+
+        <div v-else class="divide-y divide-gray-100">
+          <!-- Swap hint -->
+          <div v-if="swapSelection" class="px-6 py-2 bg-amber-50 border-b border-amber-200 text-xs text-amber-700 flex items-center justify-between">
+            <span>Klikni na druhý zápas pro prohození, nebo klikni znovu pro zrušení výběru.</span>
+            <button @click="swapSelection = null" class="text-amber-800 font-medium hover:underline">Zrušit</button>
+          </div>
+          <div v-else class="px-6 py-2 bg-gray-50 border-b border-gray-100 text-xs text-gray-400">
+            Kliknutím na zápas ho můžeš prohodit s jiným.
+          </div>
+          <!-- Summary bar -->
+          <div class="px-6 py-4 bg-gradient-to-r from-gray-50 to-accent-50 grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
+            <div>
+              <p class="text-2xl font-bold text-accent-dark">{{ currentSchedule.length }}</p>
+              <p class="text-xs text-gray-500">Zápasů</p>
+            </div>
+            <div>
+              <p class="text-2xl font-bold text-accent-dark">{{ currentTeams.length }}</p>
+              <p class="text-xs text-gray-500">Týmů</p>
+            </div>
+            <div>
+              <p class="text-2xl font-bold text-accent-dark">{{ activeCategoryObj?.matchDuration }} min</p>
+              <p class="text-xs text-gray-500">Délka zápasu</p>
+            </div>
+            <div>
+              <p class="text-2xl font-bold text-accent-dark">{{ getEstimatedEnd(activeCategoryObj) }}</p>
+              <p class="text-xs text-gray-500">Konec</p>
+            </div>
+          </div>
+
+          <!-- Rounds -->
+          <div v-for="(round, ri) in currentScheduleByRounds" :key="ri">
+            <div class="px-6 py-2.5 bg-gray-50 border-b border-gray-100">
+              <h3 class="text-xs font-bold text-gray-500 uppercase tracking-wider">
+                {{ round.label }}
+                <span class="text-gray-400 font-normal ml-2">{{ round.timeRange }}</span>
+              </h3>
+            </div>
+            <div class="divide-y divide-gray-50">
+              <div v-for="match in round.matches" :key="match.id"
+                @click="toggleSwapSelect(match)"
+                :class="[
+                  'px-6 py-3 flex items-center gap-3 cursor-pointer transition-all',
+                  swapSelection === match.id
+                    ? 'bg-amber-50 ring-2 ring-amber-400 ring-inset'
+                    : swapSelection && swapSelection !== match.id
+                      ? 'bg-blue-50 hover:bg-blue-100'
+                      : 'hover:bg-gray-50'
+                ]">
+                <span class="text-xs text-gray-400 font-mono w-12">{{ match.time }}</span>
+                <span class="text-xs text-gray-400 bg-gray-100 px-2 py-0.5 rounded">Hř. {{ match.field }}</span>
+                <div class="flex-1 flex items-center justify-center gap-3">
+                  <div class="flex items-center gap-2 flex-1 justify-end">
+                    <span class="font-semibold text-gray-800 text-sm text-right">{{ match.home.name }}</span>
+                    <span class="w-5 h-5 rounded-full shadow-inner border border-gray-200 flex-shrink-0"
+                      :style="{ backgroundColor: match.home.color }"></span>
+                  </div>
+                  <span class="text-xs font-bold text-gray-400 px-2">×</span>
+                  <div class="flex items-center gap-2 flex-1">
+                    <span class="w-5 h-5 rounded-full shadow-inner border border-gray-200 flex-shrink-0"
+                      :style="{ backgroundColor: match.away.color }"></span>
+                    <span class="font-semibold text-gray-800 text-sm">{{ match.away.name }}</span>
+                  </div>
+                </div>
+                <span v-if="swapSelection === match.id" class="text-xs text-amber-600 font-medium whitespace-nowrap">Vyber druhý zápas...</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== PŘEHLED ===================== -->
+    <section v-show="activeMainTab === 'overview'">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div v-for="cat in categories" :key="cat.id"
+          class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+          <div class="px-5 py-4 border-b border-gray-100 bg-gradient-to-r from-accent-50 to-gray-50">
+            <h3 class="font-bold text-gray-800">{{ cat.name }}</h3>
+            <div class="flex gap-4 text-xs text-gray-500 mt-1">
+              <span>{{ getTeamsForCategory(cat.id).length }} týmů</span>
+              <span>{{ getTotalMatches(cat) }} zápasů</span>
+              <span>{{ cat.matchDuration }} min/zápas</span>
+              <span>Start: {{ cat.startTime }}</span>
+              <span>Konec: ~{{ getEstimatedEnd(cat) }}</span>
+            </div>
+          </div>
+          <ul class="divide-y divide-gray-50">
+            <li v-for="team in getTeamsForCategory(cat.id)" :key="team.id"
+              class="px-5 py-2.5 flex items-center gap-3">
+              <span class="w-4 h-4 rounded-full border border-gray-200"
+                :style="{ backgroundColor: team.color }"></span>
+              <span class="text-sm font-medium text-gray-800 flex-1">{{ team.name }}</span>
+              <span class="text-xs text-gray-400">{{ team.coach }}</span>
+              <span class="text-xs text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">{{ team.playerCount }}</span>
+            </li>
+          </ul>
+          <div v-if="getTeamsForCategory(cat.id).length === 0"
+            class="px-5 py-6 text-center text-sm text-gray-400">
+            Žádné týmy
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Print view -->
+  <div class="hidden print-block p-8" v-if="currentSchedule.length > 0">
+    <div class="flex items-center gap-3 mb-2">
+      <img src="logo.png" alt="FbC Aligators" class="h-10 w-10">
+      <h1 class="text-2xl font-bold">{{ config.tournamentName }} – {{ activeCategoryObj?.name }}</h1>
+    </div>
+    <p class="text-sm text-gray-600 mb-4">
+      {{ config.date }} · {{ config.venue }}
+      · Délka zápasu: {{ activeCategoryObj?.matchDuration }} min
+      · Přestávka: {{ activeCategoryObj?.breakDuration }} min
+      · Hřišť: {{ activeCategoryObj?.fieldCount }}
+    </p>
+
+    <h2 class="font-bold text-sm mb-2">Týmy:</h2>
+    <div class="flex flex-wrap gap-x-6 gap-y-1 mb-4 text-sm">
+      <span v-for="team in currentTeams" :key="team.id">
+        <span class="inline-block w-3 h-3 rounded-full mr-1 border" :style="{ backgroundColor: team.color }"></span>
+        {{ team.name }} ({{ team.coach }})
+      </span>
+    </div>
+
+    <table class="w-full text-sm border-collapse">
+      <thead>
+        <tr class="border-b-2 border-gray-300">
+          <th class="text-left py-1.5 pr-3 w-8">#</th>
+          <th class="text-left py-1.5 pr-3">Čas</th>
+          <th class="text-left py-1.5 pr-3">Hřiště</th>
+          <th class="text-left py-1.5">Domácí</th>
+          <th class="text-center py-1.5 px-2">×</th>
+          <th class="text-left py-1.5">Hosté</th>
+          <th class="text-center py-1.5 pl-3 w-24">Skóre</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="(match, mi) in currentSchedule" :key="match.id" class="border-b border-gray-200">
+          <td class="py-1 pr-3 text-gray-500">{{ mi + 1 }}</td>
+          <td class="py-1 pr-3">{{ match.time }}</td>
+          <td class="py-1 pr-3">{{ match.field }}</td>
+          <td class="py-1 font-medium">{{ match.home.name }}</td>
+          <td class="py-1 text-center text-gray-400">×</td>
+          <td class="py-1 font-medium">{{ match.away.name }}</td>
+          <td class="py-1 pl-3 text-center">____:____</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const { createApp, ref, computed, watch, onMounted } = Vue;
+
+const COLOR_MAP = {
+  'zelená': '#22c55e',
+  'černá': '#1f2937',
+  'růžová': '#ec4899',
+  'žlutá': '#eab308',
+  'modrá': '#3b82f6',
+  'červená': '#ef4444',
+  'fialová': '#8b5cf6',
+  'oranžová': '#f97316',
+  'bílá': '#f8fafc',
+  'šedá': '#6b7280',
+  'hnědá': '#92400e',
+  'tyrkysová': '#06b6d4',
+  'vínová': '#881337',
+};
+
+function colorFromName(name) {
+  if (!name) return '#6b7280';
+  const lower = name.toLowerCase().trim();
+  return COLOR_MAP[lower] || '#6b7280';
+}
+
+const SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSZIM8QOZ7M20bVQszUUj5HruJ8y2hJSyTLMDVZ1Dk7ixzoariR4Im9sLMsMd55tovD9wFeUnLxuZwU/pub?output=csv&gid=876980822';
+
+const DEFAULT_CATEGORIES = [
+  { id: 'u5', name: 'U5 a W5', matchDuration: 12, breakDuration: 3, fieldCount: 1, startTime: '09:00', format: 'round-robin', minMatches: 3 },
+  { id: 'u7', name: 'U7 a W7', matchDuration: 14, breakDuration: 4, fieldCount: 1, startTime: '10:00', format: 'round-robin', minMatches: 3 },
+];
+
+let nextId = 100;
+function uid() { return nextId++; }
+
+function parseCSV(text) {
+  return text.replace(/\r/g, '').split('\n').map(line => {
+    const result = [];
+    let current = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') { inQuotes = !inQuotes; }
+      else if (ch === ',' && !inQuotes) { result.push(current.trim()); current = ''; }
+      else { current += ch; }
+    }
+    result.push(current.trim());
+    return result;
+  });
+}
+
+function parseTeamsFromSheet(csvText) {
+  const rows = parseCSV(csvText);
+  const teams = [];
+  let currentCategory = null;
+
+  const CATEGORY_MAP = {
+    'U5 a W5': 'u5',
+    'U7 a W7': 'u7',
+  };
+
+  for (const row of rows) {
+    const first = (row[0] || '').trim();
+
+    if (CATEGORY_MAP[first]) {
+      currentCategory = CATEGORY_MAP[first];
+      continue;
+    }
+
+    if (currentCategory && first && row[1]) {
+      const colorName = (row[1] || '').trim();
+      const playerCount = parseInt(row[2]) || 0;
+      const coach = (row[3] || '').trim();
+
+      if (colorName) {
+        teams.push({
+          id: uid(),
+          categoryId: currentCategory,
+          name: first,
+          coach,
+          color: colorFromName(colorName),
+          colorName,
+          playerCount,
+        });
+      }
+    }
+
+    if (currentCategory && !first && !(row[1] || '').trim()) {
+      currentCategory = null;
+    }
+  }
+  return teams;
+}
+
+createApp({
+  setup() {
+    const STORAGE_KEY = 'miniliga-data-v7';
+
+    const activeMainTab = ref('teams');
+    const mainTabs = [
+      { id: 'settings', label: 'Nastavení' },
+      { id: 'teams', label: 'Týmy' },
+      { id: 'schedule', label: 'Rozpis' },
+      { id: 'overview', label: 'Přehled' },
+    ];
+
+    const categories = ref([]);
+    const teams = ref([]);
+    const schedules = ref({});
+    const activeCategory = ref('u5');
+    const editingTeamId = ref(null);
+    const editForm = ref({});
+
+    const newTeam = ref({ name: '', coach: '', color: '#22c55e', colorName: '', playerCount: 5 });
+    const sheetLoading = ref(false);
+    const sheetStatus = ref('');
+    const excludedPairs = ref({});
+    const newExclude = ref({ team1: '', team2: '' });
+    const swapSelection = ref(null);
+    const dragIndex = ref(null);
+    const dragOverIndex = ref(null);
+
+    const config = ref({
+      tournamentName: 'Miniliga U7 a U5',
+      date: '2026-04-11',
+      venue: 'Brumovice',
+    });
+
+    const activeCategoryObj = computed(() => categories.value.find(c => c.id === activeCategory.value));
+    const currentTeams = computed(() => getTeamsForCategory(activeCategory.value));
+    const currentSchedule = computed(() => schedules.value[activeCategory.value] || []);
+
+    function getTeamsForCategory(catId) {
+      return teams.value.filter(t => t.categoryId === catId);
+    }
+
+    function getTotalMatches(cat) {
+      if (!cat) return 0;
+      const n = getTeamsForCategory(cat.id).length;
+      if (n < 2) return 0;
+      if (cat.format === 'min-matches') {
+        const minG = cat.minMatches || 3;
+        return Math.ceil((n * minG) / 2);
+      }
+      const base = (n * (n - 1)) / 2;
+      return cat.format === 'round-robin-2x' ? base * 2 : base;
+    }
+
+    function getEstimatedEnd(cat) {
+      if (!cat) return '--:--';
+      const n = getTeamsForCategory(cat.id).length;
+      if (n < 2) return '--:--';
+      const totalM = getTotalMatches(cat);
+      const totalRounds = Math.ceil(totalM / cat.fieldCount);
+      const totalMinutes = totalRounds * (cat.matchDuration + cat.breakDuration) - cat.breakDuration;
+      const [h, m] = cat.startTime.split(':').map(Number);
+      const end = h * 60 + m + totalMinutes;
+      return `${String(Math.floor(end / 60) % 24).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
+    }
+
+    function addTeam() {
+      if (!newTeam.value.name.trim()) return;
+      const colorHex = newTeam.value.colorName
+        ? (colorFromName(newTeam.value.colorName) !== '#6b7280' ? colorFromName(newTeam.value.colorName) : newTeam.value.color)
+        : newTeam.value.color;
+      teams.value.push({
+        id: uid(),
+        categoryId: activeCategory.value,
+        name: newTeam.value.name.trim(),
+        coach: newTeam.value.coach.trim(),
+        color: colorHex,
+        colorName: newTeam.value.colorName.trim(),
+        playerCount: newTeam.value.playerCount || 5,
+      });
+      newTeam.value.name = '';
+      newTeam.value.coach = '';
+      newTeam.value.colorName = '';
+      newTeam.value.playerCount = 5;
+      delete schedules.value[activeCategory.value];
+    }
+
+    function removeTeam(id) {
+      const team = teams.value.find(t => t.id === id);
+      if (team) delete schedules.value[team.categoryId];
+      teams.value = teams.value.filter(t => t.id !== id);
+    }
+
+    function startEdit(team) {
+      editingTeamId.value = team.id;
+      editForm.value = { ...team };
+    }
+
+    function saveEdit(team) {
+      Object.assign(team, editForm.value);
+      editingTeamId.value = null;
+      delete schedules.value[team.categoryId];
+    }
+
+    const currentColorConflicts = computed(() => {
+      const ct = currentTeams.value;
+      const conflicts = [];
+      for (let i = 0; i < ct.length; i++) {
+        for (let j = i + 1; j < ct.length; j++) {
+          if (colorDist(ct[i].color, ct[j].color) < 50) {
+            conflicts.push(`${ct[i].name} a ${ct[j].name} mají podobnou barvu dresu`);
+          }
+        }
+      }
+      return conflicts;
+    });
+
+    function colorDist(hex1, hex2) {
+      const r1 = parseInt(hex1.slice(1, 3), 16), g1 = parseInt(hex1.slice(3, 5), 16), b1 = parseInt(hex1.slice(5, 7), 16);
+      const r2 = parseInt(hex2.slice(1, 3), 16), g2 = parseInt(hex2.slice(3, 5), 16), b2 = parseInt(hex2.slice(5, 7), 16);
+      return Math.sqrt((r1 - r2) ** 2 + (g1 - g2) ** 2 + (b1 - b2) ** 2);
+    }
+
+    function addCategory() {
+      const id = 'cat_' + uid();
+      categories.value.push({
+        id, name: 'Nová kategorie', matchDuration: 10, breakDuration: 3,
+        fieldCount: 1, startTime: '09:00', format: 'round-robin', minMatches: 3,
+      });
+      activeCategory.value = id;
+    }
+
+    function removeCategory(id) {
+      if (categories.value.length <= 1) return;
+      categories.value = categories.value.filter(c => c.id !== id);
+      teams.value = teams.value.filter(t => t.categoryId !== id);
+      delete schedules.value[id];
+      if (activeCategory.value === id) activeCategory.value = categories.value[0]?.id;
+    }
+
+    function moveTeam(index, direction) {
+      const catTeams = currentTeams.value;
+      const newIndex = index + direction;
+      if (newIndex < 0 || newIndex >= catTeams.length) return;
+      const catId = activeCategory.value;
+      const allCatTeamIds = catTeams.map(t => t.id);
+      const globalIdxA = teams.value.findIndex(t => t.id === allCatTeamIds[index]);
+      const globalIdxB = teams.value.findIndex(t => t.id === allCatTeamIds[newIndex]);
+      if (globalIdxA === -1 || globalIdxB === -1) return;
+      const tmp = teams.value[globalIdxA];
+      teams.value[globalIdxA] = teams.value[globalIdxB];
+      teams.value[globalIdxB] = tmp;
+      teams.value = [...teams.value];
+      delete schedules.value[catId];
+    }
+
+    function onDragStart(index, event) {
+      dragIndex.value = index;
+      event.dataTransfer.effectAllowed = 'move';
+    }
+
+    function onDragOver(index) {
+      dragOverIndex.value = index;
+    }
+
+    function onDragEnd() {
+      if (dragIndex.value !== null && dragOverIndex.value !== null && dragIndex.value !== dragOverIndex.value) {
+        const catTeams = currentTeams.value;
+        const catId = activeCategory.value;
+        const allCatTeamIds = catTeams.map(t => t.id);
+        const fromGlobal = teams.value.findIndex(t => t.id === allCatTeamIds[dragIndex.value]);
+        const toGlobal = teams.value.findIndex(t => t.id === allCatTeamIds[dragOverIndex.value]);
+        if (fromGlobal !== -1 && toGlobal !== -1) {
+          const item = teams.value.splice(fromGlobal, 1)[0];
+          const adjustedTo = toGlobal > fromGlobal ? toGlobal - 1 : toGlobal;
+          const finalIdx = teams.value.findIndex(t => t.id === allCatTeamIds[dragOverIndex.value]);
+          teams.value.splice(finalIdx === -1 ? adjustedTo : finalIdx, 0, item);
+          teams.value = [...teams.value];
+          delete schedules.value[catId];
+        }
+      }
+      dragIndex.value = null;
+      dragOverIndex.value = null;
+    }
+
+    function getExcludedPairs(catId) {
+      const pairs = excludedPairs.value[catId] || [];
+      const catTeams = getTeamsForCategory(catId);
+      return pairs.map(p => ({
+        ...p,
+        team1Name: catTeams.find(t => t.id === p.team1)?.name || '?',
+        team2Name: catTeams.find(t => t.id === p.team2)?.name || '?',
+      }));
+    }
+
+    function addExcludedPair(catId) {
+      const t1 = newExclude.value.team1;
+      const t2 = newExclude.value.team2;
+      if (!t1 || !t2 || t1 === t2) return;
+      if (!excludedPairs.value[catId]) excludedPairs.value[catId] = [];
+      const existing = excludedPairs.value[catId].some(
+        p => (p.team1 === t1 && p.team2 === t2) || (p.team1 === t2 && p.team2 === t1)
+      );
+      if (existing) return;
+      excludedPairs.value[catId].push({ team1: t1, team2: t2 });
+      newExclude.value = { team1: '', team2: '' };
+      delete schedules.value[catId];
+    }
+
+    function removeExcludedPair(catId, index) {
+      if (excludedPairs.value[catId]) {
+        excludedPairs.value[catId].splice(index, 1);
+        delete schedules.value[catId];
+      }
+    }
+
+    function isExcludedPair(catId, id1, id2) {
+      const pairs = excludedPairs.value[catId] || [];
+      return pairs.some(
+        p => (p.team1 === id1 && p.team2 === id2) || (p.team1 === id2 && p.team2 === id1)
+      );
+    }
+
+    function toggleSwapSelect(match) {
+      if (!swapSelection.value) {
+        swapSelection.value = match.id;
+        return;
+      }
+      if (swapSelection.value === match.id) {
+        swapSelection.value = null;
+        return;
+      }
+      const sc = schedules.value[activeCategory.value];
+      if (!sc) return;
+      const a = sc.find(m => m.id === swapSelection.value);
+      const b = match;
+      if (a && b) {
+        const tmpHome = a.home;
+        const tmpAway = a.away;
+        a.home = b.home;
+        a.away = b.away;
+        b.home = tmpHome;
+        b.away = tmpAway;
+      }
+      swapSelection.value = null;
+    }
+
+    function generateRoundRobinPairings(teamList) {
+      const n = teamList.length;
+      const list = [...teamList];
+      if (n % 2 !== 0) list.push(null);
+      const rounds = [];
+      for (let r = 0; r < list.length - 1; r++) {
+        const rm = [];
+        for (let i = 0; i < list.length / 2; i++) {
+          const home = list[i], away = list[list.length - 1 - i];
+          if (home && away) rm.push({ home, away });
+        }
+        rounds.push(rm);
+        const last = list.pop();
+        list.splice(1, 0, last);
+      }
+      return rounds;
+    }
+
+    function generateMinMatchesPairings(teamList, minGames, catId) {
+      const n = teamList.length;
+      const matchCounts = new Map(teamList.map(t => [t.id, 0]));
+      const pairCounts = {};
+      const pairKey = (a, b) => a.id < b.id ? `${a.id}-${b.id}` : `${b.id}-${a.id}`;
+
+      const allPairs = [];
+      for (let i = 0; i < n; i++) {
+        for (let j = i + 1; j < n; j++) {
+          if (!isExcludedPair(catId, teamList[i].id, teamList[j].id)) {
+            allPairs.push([teamList[i], teamList[j]]);
+            pairCounts[pairKey(teamList[i], teamList[j])] = 0;
+          }
+        }
+      }
+
+      const rounds = [];
+
+      while ([...matchCounts.values()].some(c => c < minGames)) {
+        allPairs.sort((a, b) => {
+          const pa = pairCounts[pairKey(a[0], a[1])] || 0;
+          const pb = pairCounts[pairKey(b[0], b[1])] || 0;
+          if (pa !== pb) return pa - pb;
+          const needA = Math.min(minGames - matchCounts.get(a[0].id), minGames - matchCounts.get(a[1].id));
+          const needB = Math.min(minGames - matchCounts.get(b[0].id), minGames - matchCounts.get(b[1].id));
+          return needB - needA;
+        });
+
+        const usedInRound = new Set();
+        const roundMatches = [];
+
+        for (const [t1, t2] of allPairs) {
+          if (usedInRound.has(t1.id) || usedInRound.has(t2.id)) continue;
+          if (matchCounts.get(t1.id) >= minGames && matchCounts.get(t2.id) >= minGames) continue;
+
+          roundMatches.push({ home: t1, away: t2 });
+          usedInRound.add(t1.id);
+          usedInRound.add(t2.id);
+          matchCounts.set(t1.id, matchCounts.get(t1.id) + 1);
+          matchCounts.set(t2.id, matchCounts.get(t2.id) + 1);
+          pairCounts[pairKey(t1, t2)] = (pairCounts[pairKey(t1, t2)] || 0) + 1;
+        }
+
+        if (roundMatches.length === 0) break;
+        rounds.push(roundMatches);
+      }
+
+      return rounds;
+    }
+
+    function generateSchedule() {
+      const cat = activeCategoryObj.value;
+      if (!cat || currentTeams.value.length < 2) return;
+
+      let rounds;
+      const catId = activeCategory.value;
+      if (cat.format === 'min-matches') {
+        rounds = generateMinMatchesPairings([...currentTeams.value], cat.minMatches || 3, catId);
+      } else {
+        rounds = generateRoundRobinPairings([...currentTeams.value]);
+        if (cat.format === 'round-robin-2x') {
+          const rev = rounds.map(r => r.map(m => ({ home: m.away, away: m.home })));
+          rounds = [...rounds, ...rev];
+        }
+        rounds = rounds.map(r => r.filter(m => !isExcludedPair(catId, m.home.id, m.away.id)));
+        rounds = rounds.filter(r => r.length > 0);
+      }
+      swapSelection.value = null;
+
+      const [startH, startM] = cat.startTime.split(':').map(Number);
+      const slotDuration = cat.matchDuration + cat.breakDuration;
+      const fields = cat.fieldCount;
+      const allMatches = [];
+      let matchId = 1, timeSlot = 0;
+
+      for (const round of rounds) {
+        let fieldIdx = 0;
+        for (const match of round) {
+          if (fieldIdx >= fields) { timeSlot++; fieldIdx = 0; }
+          const mins = startH * 60 + startM + timeSlot * slotDuration;
+          const endMins = mins + cat.matchDuration;
+          allMatches.push({
+            id: matchId++,
+            round: timeSlot + 1,
+            field: fieldIdx + 1,
+            time: `${String(Math.floor(mins / 60) % 24).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`,
+            timeEnd: `${String(Math.floor(endMins / 60) % 24).padStart(2, '0')}:${String(endMins % 60).padStart(2, '0')}`,
+            home: match.home,
+            away: match.away,
+          });
+          fieldIdx++;
+        }
+        timeSlot++;
+      }
+
+      schedules.value[activeCategory.value] = allMatches;
+    }
+
+    const currentScheduleByRounds = computed(() => {
+      const sc = currentSchedule.value;
+      if (!sc.length) return [];
+      const map = {};
+      for (const m of sc) {
+        if (!map[m.round]) map[m.round] = { label: `Kolo ${m.round}`, matches: [], timeRange: '' };
+        map[m.round].matches.push(m);
+      }
+      for (const k of Object.keys(map)) {
+        const ms = map[k].matches;
+        map[k].timeRange = `${ms[0].time} – ${ms[0].timeEnd}`;
+      }
+      return Object.values(map);
+    });
+
+    function printSchedule() { window.print(); }
+
+    function saveToStorage() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        categories: categories.value,
+        teams: teams.value,
+        schedules: schedules.value,
+        config: config.value,
+        excludedPairs: excludedPairs.value,
+        nextId,
+      }));
+    }
+
+    async function loadFromSheet() {
+      sheetLoading.value = true;
+      sheetStatus.value = '';
+      try {
+        const resp = await fetch(SHEET_CSV_URL);
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const csv = await resp.text();
+        const sheetTeams = parseTeamsFromSheet(csv);
+        if (sheetTeams.length === 0) {
+          sheetStatus.value = 'Žádné týmy nenalezeny';
+          return;
+        }
+        teams.value = sheetTeams;
+        schedules.value = {};
+        sheetStatus.value = `Načteno ${sheetTeams.length} týmů`;
+        setTimeout(() => { sheetStatus.value = ''; }, 3000);
+      } catch (e) {
+        console.error('Sheet fetch failed', e);
+        sheetStatus.value = 'Chyba: ' + e.message;
+      } finally {
+        sheetLoading.value = false;
+      }
+    }
+
+    function loadFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          categories.value = [...DEFAULT_CATEGORIES];
+          loadFromSheet();
+          return;
+        }
+        const d = JSON.parse(raw);
+        if (d.categories?.length) categories.value = d.categories;
+        else categories.value = [...DEFAULT_CATEGORIES];
+        if (d.teams?.length) teams.value = d.teams;
+        else loadFromSheet();
+        if (d.schedules) schedules.value = d.schedules;
+        if (d.excludedPairs) excludedPairs.value = d.excludedPairs;
+        if (d.config) Object.assign(config.value, d.config);
+        if (d.nextId) nextId = d.nextId;
+        if (categories.value.length) activeCategory.value = categories.value[0].id;
+      } catch (e) {
+        console.warn('Load failed', e);
+        categories.value = [...DEFAULT_CATEGORIES];
+        loadFromSheet();
+      }
+    }
+
+    function exportJSON() {
+      const data = JSON.stringify({ categories: categories.value, teams: teams.value, config: config.value, schedules: schedules.value }, null, 2);
+      const blob = new Blob([data], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'miniturnaj-data.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function importJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const d = JSON.parse(e.target.result);
+          if (d.categories) categories.value = d.categories;
+          if (d.teams) teams.value = d.teams;
+          if (d.config) Object.assign(config.value, d.config);
+          if (d.schedules) schedules.value = d.schedules;
+          saveToStorage();
+        } catch (err) {
+          alert('Chyba při importu: ' + err.message);
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    watch([teams, categories, schedules, config, excludedPairs], () => saveToStorage(), { deep: true });
+    onMounted(() => loadFromStorage());
+
+    return {
+      activeMainTab, mainTabs, categories, teams, schedules,
+      activeCategory, activeCategoryObj, currentTeams, currentSchedule,
+      newTeam, config, editingTeamId, editForm,
+      sheetLoading, sheetStatus, loadFromSheet,
+      excludedPairs, newExclude, swapSelection,
+      dragIndex, dragOverIndex,
+      moveTeam, onDragStart, onDragOver, onDragEnd,
+      getExcludedPairs, addExcludedPair, removeExcludedPair, toggleSwapSelect,
+      addTeam, removeTeam, startEdit, saveEdit,
+      addCategory, removeCategory,
+      getTeamsForCategory, getTotalMatches, getEstimatedEnd,
+      currentColorConflicts,
+      generateSchedule, currentScheduleByRounds, printSchedule,
+      exportJSON, importJSON,
+    };
+  },
+}).mount('#app');
+</script>
+
+</body>
+</html>
